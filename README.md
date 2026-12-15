@@ -1,6 +1,6 @@
 # Gold Quest
 
-A bright, cartoon RPG that turns saving money into quests, with no daily spend log.
+A pixel-art RPG that turns saving money into quests, with no daily spend log.
 
 Setup takes three taps: what you're saving for, when you get paid, and which money monsters you fight (online shopping, PayLater, food delivery, the "card bill is next month's problem" feeling). Gold Quest builds quests from your answers. After that you only show up now and then:
 
@@ -53,7 +53,7 @@ No build step and no dependencies. It's plain HTML, CSS and ES modules.
 npm run serve        # http://localhost:8080
 npm test             # logic tests (Node 20+)
 npm run e2e          # browser test (needs Playwright + Chromium)
-python3 tools/make-icons.py   # redraw the app icons (needs Pillow)
+python3 tools/make-icons.py   # redraw the app icons
 ```
 
 When you change any app file, bump `VERSION` in `sw.js` so installed copies update.
@@ -67,7 +67,7 @@ js/state.js           save format, levels, badges, v2/v3 migration, import check
 js/backup.js          backup codes (gzip + base64)
 js/dates.js           statement month / payday / week rules
 js/store.js           IndexedDB storage
-js/art.js             SVG characters and gear
+js/art.js             12×12 pixel sprites and gear
 js/sound.js           Web Audio sound effects
 sw.js                 offline cache
 ```
@@ -86,7 +86,7 @@ Settings → Pages → *Deploy from a branch* → `main` / root. The app uses re
 
 ## Fonts
 
-[Nunito](https://fonts.google.com/specimen/Nunito) is under the SIL Open Font License. It's bundled in `fonts/`, so the app makes no third-party requests.
+[Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans) and [Atkinson Hyperlegible](https://fonts.google.com/specimen/Atkinson+Hyperlegible) are under the SIL Open Font License. They're bundled in `fonts/`, so the app makes no third-party requests.
 
 ## License
 
