@@ -1,32 +1,41 @@
-// Quest generator and month judging. Rules only: runs on the device, nothing leaves it.
-import { cycleStart, cycleEnd, cycleKey, cycleLabel, prevCycle, nextCycle, inCycle, ord, DAY_MS as DAY } from "./dates.js";
+// Quest engine. No daily tracking: the game runs on two short check-ins.
+//  - Weekly camp: update the savings balance and tick this week's challenges.
+//  - Monthly check-in: after the statement arrives, enter a few totals. That fights the dragon
+//    and judges the month's quests, and shapes next month's quests.
+// Rules only: everything runs on the device.
+import { cycleStart, cycleKey, cycleLabel, prevCycle, cycleLastDay, ord, weekKey } from "./dates.js";
 
 export const BOSSES = {
   dummy: { n: "Training Dummy", d: "Hit it to learn the ropes", art: "dummy" },
   mimic: { n: "Leaky Chest Mimic", d: "Eats your savings", art: "mimic" },
   goblin: { n: "Cart Goblin", d: "Whispers “add to cart”", art: "goblin" },
+  imp: { n: "Delivery Imp", d: "Rings the doorbell with your money", art: "imp" },
   slime: { n: "PayLater Slime", d: "Grows when you pay later", art: "slime" },
   wraith: { n: "Statement Wraith", d: "Says “pay next month lah”", art: "ghost" },
-  imp: { n: "Delivery Imp", d: "Rings the doorbell with your money", art: "imp" },
   moth: { n: "Coin Moth", d: "Nibbles your money in small bites", art: "moth" },
 };
 
-const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 export const money = (cur, n) => {
   const v = Math.round(Number(n || 0) * 100) / 100, d = Number.isInteger(v) ? 0 : 2;
   return (v < 0 ? "-" : "") + cur + Math.abs(v).toLocaleString("en", { minimumFractionDigits: d, maximumFractionDigits: d });
 };
 const round = (n, to) => Math.max(to, Math.round(n / to) * to);
-
-export function spent(S, st, cat) {
-  return S.log.filter(e => inCycle(e.t, st) && (!cat || e.c === cat)).reduce((a, e) => a + e.a, 0);
+const hash = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+export function prevKey(k) {
+  const [y, m] = k.split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
 }
-export function byCategory(S, st) {
-  const out = {};
-  S.log.filter(e => inCycle(e.t, st)).forEach(e => (out[e.c] = (out[e.c] || 0) + e.a));
+
+// ---------- what the monthly check-in asks ----------
+export const CAPS = { online: "Online shopping", delivery: "Food delivery" };
+export function tracked(p) {
+  const out = [];
+  if (p.card) out.push({ key: "card", label: "Card statement total", hint: "The total on this statement." });
+  if (p.habits.includes("online")) out.push({ key: "online", label: "Online shopping", hint: "Add up your Shopee, Lazada, Taobao (and so on) orders for this period. Each app's order history shows them." });
+  if (p.habits.includes("delivery")) out.push({ key: "delivery", label: "Food delivery", hint: "Your GrabFood, foodpanda (and so on) orders for this period." });
   return out;
 }
-const loggedIn = (S, st) => S.log.some(e => inCycle(e.t, st));
+export const asksPayLater = p => p.habits.includes("paylater") || p.habits.includes("instalments");
 
 const bills = p => p.commitments.reduce((a, c) => a + c.a, 0);
 /** What is left each month after fixed bills, or null when pay or bills are unknown. */
@@ -43,197 +52,213 @@ export function saveOptions(p) {
   return opts.map(o => ({ ...o, warn: left != null && o.v > left ? "more than what's left after bills" : "" }));
 }
 
-const dayKey = t => new Date(t).toDateString();
-/** Spending in the last `days` days, scaled to a month, once there is at least a week of logs. */
-export function monthlyPace(S, cat, now = new Date(), days = 30) {
-  const from = now.getTime() - days * DAY;
-  const rows = S.log.filter(e => e.t >= from && e.t <= now.getTime());
-  const logged = new Set(rows.map(e => dayKey(e.t))).size;
-  if (logged < 7) return null;
-  const first = Math.min(...rows.map(e => e.t));
-  const span = Math.max(7, Math.ceil((now.getTime() - first) / DAY));
-  const total = rows.filter(e => !cat || e.c === cat).reduce((a, e) => a + e.a, 0);
-  return total * 30 / Math.min(days, span);
+/** The latest monthly total entered for a key ("card", "online", "delivery"). */
+export function lastTotal(S, key) {
+  const k = Object.keys(S.months).sort().reverse().find(k => S.months[k][key] != null);
+  return k ? S.months[k][key] : null;
 }
 
-/** Choices for a cap (cat) or the monthly limit (no cat), from the player's own logs when there are enough. */
-export function limitOptions(S, cat, now = new Date()) {
-  const pace = monthlyPace(S, cat, now);
-  if (pace != null && pace > 0) {
-    return [[1, "Your pace now"], [0.9, "10% less"], [0.8, "20% less"]].map(([f, label]) => ({ v: round(pace * f, 10), label }));
-  }
+/** Choices for the card limit (key "card") or a cap, from the player's own check-ins when there are any. */
+export function limitOptions(S, key) {
+  const last = lastTotal(S, key);
+  if (last) return [[1, "Same as last month"], [0.9, "10% less"], [0.8, "20% less"]].map(([f, label]) => ({ v: round(last * f, 10), label }));
   const p = S.profile, out = [];
-  if (!cat && p.income) {
+  if (key === "card" && p.income) {
     const free = p.income - bills(p) - (p.autosave || 0);
     if (free > 0 && p.commitments.length) out.push({ v: round(free, 50), label: "Left after bills and savings" });
     [0.2, 0.3].forEach(f => out.push({ v: round(p.income * f, 50), label: `${f * 100}% of pay` }));
   }
-  if (!out.length) (cat ? [200, 300, 500, 800] : [1000, 2000, 3000, 4000]).forEach(v => out.push({ v, label: "" }));
+  if (!out.length) (key === "card" ? [1000, 2000, 3000, 4000] : [200, 300, 500, 800]).forEach(v => out.push({ v, label: "" }));
   return out;
 }
 
-export const loggedDays = S => new Set(S.log.map(e => dayKey(e.t))).size;
+// ---------- weekly challenges ----------
+const POOL = {
+  online: [["no-online", "No online orders this week", 40], ["carts", "Clear your shopping carts without buying anything", 30],
+    ["unsub", "Unsubscribe from 3 shop newsletters or app alerts", 30], ["wait48", "Wait 48 hours before any online buy", 30]],
+  delivery: [["no-deliv", "No food delivery this week", 40], ["cook3", "Cook or tapau instead of delivery 3 times", 30],
+    ["hide-app", "Log out of one delivery app for the week", 30]],
+  paylater: [["no-pl", "No PayLater this week", 30], ["pl-list", "Write down what PayLater still owes", 30]],
+  card: [["card-peek", "Open your card app once and check the running total", 30], ["debit", "Pay for small things with debit or cash this week", 30]],
+  instalments: [["inst-list", "List every instalment and the month it ends", 30]],
+  any: [["nospend", "Have one no-spend day", 30], ["sweep", "Move any leftover cash into savings", 30], ["sell", "Sell or give away one thing you don't use", 30],
+    ["byo", "Bring your own drink or lunch twice", 30], ["subs", "Cancel one subscription you don't use", 40]],
+};
+const POOL_BOSS = { online: "goblin", delivery: "imp", paylater: "slime", instalments: "slime", card: "wraith", any: "moth" };
 
-/** Quests that tick themselves once something is true. Checked on every change. */
+function weekChallenges(p, wk, lastIds) {
+  const mine = p.habits.flatMap(h => (POOL[h] || []).map(c => [h, ...c]));
+  const any = POOL.any.map(c => ["any", ...c]);
+  let seed = hash(wk);
+  const pick = (list, not = []) => {
+    const fresh = list.filter(c => !lastIds.has(c[1]) && !not.includes(c[1]));
+    const src = fresh.length ? fresh : list.filter(c => !not.includes(c[1]));
+    return src[seed++ % src.length];
+  };
+  const a = pick(mine.length ? mine : any), b = pick(any, [a[1]]);
+  return [a, b].map(([h, id, text, xp]) => ({ id: `w-${wk}-${id}`, cid: id, week: wk, stage: "Weekly", boss: POOL_BOSS[h], xp, text }));
+}
+
+// ---------- setup and long-run quests ----------
+/** Quests that tick themselves once something is true. */
 const CHECKS = {
-  log: S => S.log.length > 0,
-  wish: S => S.wish.length > 0 || S.banished > 0,
   camp: S => !!S.week,
+  checkin: S => Object.keys(S.months).length > 0,
+  wish: S => S.wish.length > 0 || S.banished > 0,
   pay: S => S.profile.income > 0,
   bills: S => S.profile.commitments.length > 0,
-  log7: S => loggedDays(S) >= 7,
   autosave: S => S.profile.autosave > 0,
   limit: S => S.profile.limit > 0,
-  "cap:Online shopping": S => S.profile.caps["Online shopping"] > 0,
-  "cap:Food delivery": S => S.profile.caps["Food delivery"] > 0,
+  "cap:online": S => S.profile.caps.online > 0,
+  "cap:delivery": S => S.profile.caps.delivery > 0,
+  pl3: S => {
+    const ks = Object.keys(S.months).sort().reverse();
+    let run = 0;
+    for (const k of ks) { if (S.months[k].newPL === false) run++; else break; }
+    return run >= 3;
+  },
 };
 
 function setupQuests(p) {
   const h = new Set(p.habits), cur = p.currency, q = [];
   const T = { boss: "dummy", stage: "Tutorial" }, U = { boss: "dummy", stage: "Scout" };
-  q.push({ ...T, id: "t-log", xp: 20, check: "log", go: "raid", text: "Log your first spend: anything you paid for today" });
+  q.push({ ...T, id: "t-camp", xp: 20, check: "camp", go: "camp", text: "Do your first weekly camp: update your savings" });
+  q.push({ ...T, id: "t-check", xp: 30, check: "checkin", go: "checkin", text: p.card ? "Do your first monthly check-in with your last card statement" : "Do your first monthly check-in: how did last month go?" });
   q.push({ ...T, id: "t-wish", xp: 20, check: "wish", go: "chest", text: "Seal something you want in the Cursed wishlist" });
-  q.push({ ...T, id: "t-camp", xp: 20, check: "camp", go: "chest", text: "Do your first camp check-in in the Chest tab" });
   q.push({ ...U, id: "s-pay", xp: 20, check: "pay", go: "me:income", text: "Scout the land: add your take-home pay" });
   q.push({ ...U, id: "s-bills", xp: 30, check: "bills", go: "me:bills", text: "Scout the land: list your fixed monthly bills" });
-  q.push({ ...U, id: "s-log7", xp: 50, check: "log7", go: "raid", text: "Count your gold: log spends on 7 different days" });
-  q.push({ ...U, id: "s-limit", xp: 30, check: "limit", pick: "limit", text: "Choose your monthly spend limit, to face the dragon" });
+  if (p.card) q.push({ ...U, id: "s-limit", xp: 30, check: "limit", pick: "card", text: "Choose your card spending limit: that's your HP against the dragon" });
   q.push({ id: "s-pick-save", boss: "mimic", stage: "Start", xp: 20, check: "autosave", pick: "autosave", text: "Choose how much to save each payday" });
-  if (p.autosave) q.push({ id: "s-autosave", boss: "mimic", stage: "Start", xp: 50,
-    text: `Set an auto-transfer of ${money(cur, p.autosave)} to savings on payday (the ${ord(p.payday)})` });
+  if (p.autosave) q.push({ id: "s-autosave", boss: "mimic", stage: "Start", xp: 50, text: `Set an auto-transfer of ${money(cur, p.autosave)} to savings on payday (the ${ord(p.payday)})` });
   if (h.has("paylater")) q.push({ id: "s-paylater", boss: "slime", stage: "Start", xp: 50, text: "Turn off PayLater and remove saved cards from shopping apps" });
   if (h.has("online")) {
     q.push({ id: "s-cooloff", boss: "goblin", stage: "Start", xp: 50, text: `No online orders from the ${ord(p.cutoff + 1)} to the ${ord(p.payday)} (after cut-off, before payday)` });
-    q.push({ id: "s-cap", boss: "goblin", stage: "Start", xp: 30, check: "cap:Online shopping", pick: "cap:Online shopping", text: "Set your monthly online shopping cap" });
+    q.push({ id: "s-cap", boss: "goblin", stage: "Start", xp: 30, check: "cap:online", pick: "online", text: "Set your monthly online shopping cap" });
   }
   if (h.has("delivery")) {
     q.push({ id: "s-delivery", boss: "imp", stage: "Start", xp: 30, text: "Move food delivery apps off your home screen" });
-    q.push({ id: "s-dcap", boss: "imp", stage: "Start", xp: 30, check: "cap:Food delivery", pick: "cap:Food delivery", text: "Set your monthly food delivery cap" });
+    q.push({ id: "s-dcap", boss: "imp", stage: "Start", xp: 30, check: "cap:delivery", pick: "delivery", text: "Set your monthly food delivery cap" });
   }
-  if (h.has("card")) q.push({ id: "s-card", boss: "wraith", stage: "Start", xp: 30, text: "Write down this month's card statement total, so you can beat it" });
-  if (h.has("paylater") || h.has("instalments")) q.push({ id: "l-paylater", boss: "slime", stage: "Long run", xp: 200, text: "No new PayLater or instalments for 3 months" });
+  if (h.has("paylater") || h.has("instalments")) q.push({ id: "l-paylater", boss: "slime", stage: "Long run", xp: 200, check: "pl3", text: "No new PayLater or instalments for 3 check-ins in a row" });
   if (h.has("instalments")) q.push({ id: "l-instal", boss: "mimic", stage: "Long run", xp: 150, text: "When an instalment ends, move that money into your auto-transfer" });
   return q;
 }
 
-/** Quests for one statement month, shaped by how the month before went. */
+// ---------- monthly quests ----------
+/** Quests for one statement month, shaped by the check-in of the month before. */
 export function cycleQuests(S, st) {
-  const p = S.profile, h = new Set(p.habits), cur = p.currency, k = cycleKey(st), label = cycleLabel(k);
-  const prev = prevCycle(st), pk = cycleKey(prev);
-  const hadPrev = loggedIn(S, prev) && pk in S.judged;
-  const prevCats = hadPrev ? byCategory(S, prev) : {};
-  const q = [];
-  const base = { cycle: k, stage: "Monthly" };
+  const p = S.profile, cur = p.currency, k = cycleKey(st), label = cycleLabel(k), pk = prevKey(k);
+  const prev = S.months[pk], last = cycleLastDay(st), by = `by the ${ord(last.getDate())} of ${label.split(" ")[0]}`;
+  const base = { cycle: k, stage: "Monthly" }, q = [];
 
-  q.push({ ...base, id: `m-${k}-save`, boss: "mimic", xp: 100, text: `${label}: savings untouched` });
-  // Savings ladder: kept the transfer last month? Offer a small step up, never past what's left.
-  if (p.autosave && S.quests[`m-${pk}-save`]?.done) {
+  q.push({ ...base, id: `m-${k}-save`, boss: "mimic", xp: 100, judge: { dip: true }, text: `Keep your savings untouched ${by}` });
+  if (p.card && prev?.card != null) q.push({ ...base, id: `m-${k}-card`, boss: "wraith", xp: 100, judge: { key: "card", max: prev.card - 0.01 },
+    text: `Card statement lower than last month's ${money(cur, prev.card)}` });
+  // Savings ladder: kept savings last month? Offer a small step up, never past what's left.
+  if (p.autosave && prev && prev.dipped === false) {
     const next = p.autosave + (p.autosave < 1000 ? 50 : 100), left = leftover(p);
     if (left == null || next <= left) q.push({ ...base, stage: "Ladder", id: `m-${k}-ladder`, boss: "mimic", xp: 40, effect: { autosave: next },
       text: `Savings ladder: you kept your savings last month. Raise your auto-transfer from ${money(cur, p.autosave)} to ${money(cur, next)}` });
   }
-  if (h.has("card")) q.push({ ...base, id: `m-${k}-card`, boss: "wraith", xp: 100, text: `${label}: card statement lower than last month` });
-
-  for (const [cat, cap] of Object.entries(p.caps)) {
-    if (!cap) continue;
-    const boss = cat === "Online shopping" ? "goblin" : cat === "Food delivery" ? "imp" : "moth";
-    q.push({ ...base, id: `m-${k}-cap-${slug(cat)}`, boss, xp: 100, auto: { cat, max: cap }, text: `${label}: ${cat.toLowerCase()} within ${money(cur, cap)}` });
-    if (!hadPrev) continue;
-    const was = prevCats[cat] || 0;
-    if (was > cap) {
-      q.push({ ...base, stage: "Comeback", id: `m-${k}-back-${slug(cat)}`, boss, xp: 50, auto: { cat, max: cap },
-        text: `Comeback bonus: last month ${cat.toLowerCase()} went ${money(cur, Math.round(was - cap))} over. Stay within ${money(cur, cap)} this time` });
-    } else if (was < cap * 0.75) {
-      const to = round(Math.max(was * 1.1, cap * 0.5), 10);
-      if (to < cap) q.push({ ...base, id: `m-${k}-tight-${slug(cat)}`, boss, xp: 30, effect: { cap: { cat, v: to } },
-        text: `You spent only ${money(cur, Math.round(was))} on ${cat.toLowerCase()} last month. Lower its cap to ${money(cur, to)}` });
+  for (const t of tracked(p).filter(t => CAPS[t.key])) {
+    const cap = p.caps[t.key], was = prev?.[t.key], boss = t.key === "online" ? "goblin" : "imp", name = CAPS[t.key].toLowerCase();
+    if (cap) {
+      q.push({ ...base, id: `m-${k}-cap-${t.key}`, boss, xp: 100, judge: { key: t.key, max: cap }, text: `Keep ${name} within ${money(cur, cap)} this month` });
+      if (was > cap) q.push({ ...base, stage: "Comeback", id: `m-${k}-back-${t.key}`, boss, xp: 50, judge: { key: t.key, max: cap },
+        text: `Comeback bonus: last month ${name} went ${money(cur, Math.round(was - cap))} over. Stay within ${money(cur, cap)}` });
+      else if (was != null && was < cap * 0.75) {
+        const to = round(Math.max(was * 1.1, cap * 0.5), 10);
+        if (to < cap) q.push({ ...base, id: `m-${k}-tight-${t.key}`, boss, xp: 30, effect: { cap: { key: t.key, v: to } },
+          text: `Only ${money(cur, Math.round(was))} on ${name} last month! Lower its cap to ${money(cur, to)}` });
+      }
+    } else if (was >= 50) {
+      const max = round(was * 0.9, 10);
+      q.push({ ...base, id: `m-${k}-trim-${t.key}`, boss, xp: 60, judge: { key: t.key, max }, text: `${CAPS[t.key]} was ${money(cur, Math.round(was))} last month. Keep it under ${money(cur, max)}` });
     }
   }
-
-  // The biggest spend type last month that has no cap: a 10% trim challenge.
-  const open = Object.entries(prevCats).filter(([c, a]) => !p.caps[c] && a >= 50).sort((a, b) => b[1] - a[1])[0];
-  if (open) {
-    const [cat, was] = open, max = round(was * 0.9, 10);
-    q.push({ ...base, id: `m-${k}-trim-${slug(cat)}`, boss: "moth", xp: 60, auto: { cat, max },
-      text: `${cat} was your biggest uncapped spend last month (${money(cur, Math.round(was))}). Keep it under ${money(cur, max)}` });
-  }
-  if (hadPrev && S.judged[pk] === false && p.limit) {
-    q.push({ ...base, stage: "Comeback", id: `m-${k}-back-raid`, boss: "wraith", xp: 50, auto: { max: p.limit },
-      text: `Comeback bonus: the dragon won last month. Stay within ${money(cur, p.limit)} this month` });
-  }
+  if (S.judged[pk] === false && p.limit) q.push({ ...base, stage: "Comeback", id: `m-${k}-back-raid`, boss: "wraith", xp: 50, judge: { key: "card", max: p.limit },
+    text: `Comeback bonus: the dragon won last month. Keep your card within ${money(cur, p.limit)}` });
   return q;
 }
 
 function upsert(S, t) {
   const old = S.quests[t.id];
   if (!old) S.quests[t.id] = { ...t, done: false };
-  // Keep progress, refresh wording (the profile may have changed), but never rewrite a finished month.
-  else if (!old.result) S.quests[t.id] = { ...t, done: old.done, doneAt: old.doneAt };
+  // Keep progress, refresh wording (the profile may have changed), never rewrite a finished quest.
+  else if (!old.result) S.quests[t.id] = { ...t, done: old.done, doneAt: old.doneAt, ...(old.effect?.was != null ? { effect: { ...t.effect, was: old.effect.was } } : {}) };
 }
 
-/**
- * Bring the save up to date for `now`: judge every finished statement month once,
- * then make sure this month's quests exist. Returns what happened, for pop-ups.
- */
+/** Bring the save up to date for `now`. Returns events for pop-ups. */
 export function advance(S, now = new Date()) {
   const p = S.profile, events = [];
   if (!p) return events;
-  const cur = cycleStart(now, p.cutoff);
+  const st = cycleStart(now, p.cutoff), k = cycleKey(st), pk = cycleKey(prevCycle(st)), wk = weekKey(now);
 
-  if (S.first) {
-    for (let st = cycleStart(new Date(S.first), p.cutoff); st < cur; st = nextCycle(st)) {
-      const k = cycleKey(st);
-      if (k in S.judged) continue;
-      const any = loggedIn(S, st);
-      // A month with nothing logged is skipped, not won: no free wins for not playing.
-      if (!any) { S.judged[k] = null; continue; }
-      const total = spent(S, st), win = p.limit ? total <= p.limit : null;
-      S.judged[k] = win;
-      if (win) S.wins++;
-      const autos = Object.values(S.quests).filter(q => q.cycle === k && q.auto && !q.result);
-      let cleared = 0;
-      for (const q of autos) {
-        const ok = (q.auto.cat ? spent(S, st, q.auto.cat) : total) <= q.auto.max;
-        q.done = ok; q.result = ok ? "won" : "lost"; if (ok) { q.doneAt = Date.now(); cleared++; }
-      }
-      events.push({ type: "judged", key: k, win, total, cleared, autos: autos.length });
-    }
+  for (const q of Object.values(S.quests)) {
+    if (q.result) continue;
+    // A week is over: unticked challenges are missed (no penalty, they just go).
+    if (q.week && q.week !== wk) q.result = q.done ? "won" : "missed";
+    // A month's manual quests close when it ends; judged ones wait for that month's check-in, then close.
+    if (q.cycle && q.cycle < k && (!q.judge || q.cycle < pk)) q.result = q.done ? "won" : "missed";
   }
-  // Lock older months so their wording never changes.
-  Object.values(S.quests).forEach(q => { if (q.cycle && q.cycle < cycleKey(prevCycle(cur)) && !q.result) q.result = q.done ? "won" : "missed"; });
 
   const setup = setupQuests(p), ids = new Set(setup.map(t => t.id));
   // A habit was turned off: drop its unfinished setup quests (finished ones keep their XP).
-  Object.values(S.quests).forEach(q => { if (!q.cycle && !q.done && !ids.has(q.id)) delete S.quests[q.id]; });
+  for (const q of Object.values(S.quests)) if (!q.cycle && !q.week && !q.done && !ids.has(q.id)) delete S.quests[q.id];
   setup.forEach(t => upsert(S, t));
-  for (const q of Object.values(S.quests)) {
-    if (q.check && !q.done && CHECKS[q.check]?.(S)) { q.done = true; q.doneAt = Date.now(); }
-  }
-  const k = cycleKey(cur);
+  for (const q of Object.values(S.quests)) if (q.check && !q.done && CHECKS[q.check]?.(S)) { q.done = true; q.doneAt = Date.now(); }
+
   const fresh = !Object.values(S.quests).some(q => q.cycle === k);
-  const month = cycleQuests(S, cur), mids = new Set(month.map(t => t.id));
-  Object.values(S.quests).forEach(q => { if (q.cycle === k && !q.done && !q.migrated && !mids.has(q.id)) delete S.quests[q.id]; });
+  const month = cycleQuests(S, st), mids = new Set(month.map(t => t.id));
+  for (const q of Object.values(S.quests)) if (q.cycle === k && !q.done && !q.migrated && !mids.has(q.id)) delete S.quests[q.id];
   month.forEach(t => upsert(S, t));
-  if (fresh && Object.keys(S.judged).length) events.push({ type: "newMonth", key: k });
+  if (fresh && Object.keys(S.months).length) events.push({ type: "newMonth", key: k });
+
+  if (!Object.values(S.quests).some(q => q.week === wk)) {
+    const lastIds = new Set(Object.values(S.quests).filter(q => q.week === weekKey(now, 1)).map(q => q.cid));
+    weekChallenges(p, wk, lastIds).forEach(t => upsert(S, t));
+  }
   return events;
 }
 
-/** Quests to show now: setup and long run until done, this month, and last month's (statements arrive late). */
+/** The statement month waiting for a check-in, or null. */
+export function dueCheckIn(S, now = new Date()) {
+  const pk = cycleKey(prevCycle(cycleStart(now, S.profile.cutoff)));
+  return pk in S.months ? null : pk;
+}
+
+/**
+ * Record a month's totals and judge it. data: { card, online, delivery, dipped, newPL }.
+ * The dragon: within the card limit wins. With no limit, beating last month's statement wins.
+ * The very first check-in with nothing to compare is a scouting run.
+ */
+export function checkIn(S, k, data) {
+  const p = S.profile;
+  S.months[k] = { ...data, at: Date.now() };
+  let win = null;
+  const prevCard = S.months[prevKey(k)]?.card;
+  if (p.card && data.card != null) win = p.limit ? data.card <= p.limit : prevCard != null ? data.card < prevCard : null;
+  S.judged[k] = win;
+  if (win) S.wins++;
+  let cleared = 0, total = 0;
+  for (const q of Object.values(S.quests)) {
+    if (q.cycle !== k || !q.judge || q.result) continue;
+    const v = q.judge.dip ? null : data[q.judge.key];
+    const ok = q.judge.dip ? data.dipped === false : v != null && v <= q.judge.max;
+    q.done = ok; q.result = ok ? "won" : "lost"; total++;
+    if (ok) { cleared++; q.doneAt = Date.now(); }
+  }
+  return { key: k, win, card: data.card, limit: p.limit, prevCard, cleared, total };
+}
+
+/** Quests to show now. */
 export function visibleQuests(S, now = new Date()) {
-  const cur = cycleStart(now, S.profile.cutoff), k = cycleKey(cur), pk = cycleKey(prevCycle(cur));
+  const st = cycleStart(now, S.profile.cutoff), k = cycleKey(st), wk = weekKey(now);
   return Object.values(S.quests).filter(q => {
-    if (!q.cycle) return true;
-    if (q.cycle === k) return true;
-    return q.cycle === pk && !q.auto;
+    if (q.week) return q.week === wk;
+    if (q.cycle) return q.cycle === k || (!q.result && q.judge);
+    return true;
   });
 }
 
-/** Live progress for an automatic quest in the current month. */
-export function autoProgress(S, q, now = new Date()) {
-  const st = cycleStart(now, S.profile.cutoff);
-  if (!q.auto || q.cycle !== cycleKey(st)) return null;
-  const used = q.auto.cat ? spent(S, st, q.auto.cat) : spent(S, st);
-  return { used, max: q.auto.max, ok: used <= q.auto.max };
-}
-
-export { cycleEnd };
+export { cycleLabel };

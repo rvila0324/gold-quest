@@ -1,13 +1,13 @@
 {
   "name": "Gold Quest",
   "short_name": "Gold Quest",
-  "description": "A pixel-art RPG that turns saving money into quests. Your data stays on your device.",
+  "description": "A cheerful savings adventure. Weekly camps and monthly check-ins turn your money habits into quests. Your data stays on your device.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#1d1b3a",
-  "theme_color": "#1d1b3a",
+  "background_color": "#FFF8EC",
+  "theme_color": "#FFF8EC",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

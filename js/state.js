@@ -1,7 +1,7 @@
 // Save shape, levels, badges, XP and migration from v2. Pure: no DOM, no storage.
 import { cycleKey, cycleStart } from "./dates.js";
 
-export const VERSION = 3;
+export const VERSION = 4;
 
 export const CATEGORIES = ["Online shopping", "Food delivery", "Food", "Groceries", "Transport", "Bills", "Fun", "Other"];
 
@@ -21,8 +21,9 @@ export function defaultProfile() {
     cutoff: 24,
     income: 0,
     autosave: 0,
+    card: false,
     limit: 0,
-    caps: {},
+    caps: {}, // { online: n, delivery: n }
     goal: { name: "Emergency fund", target: 10000 },
     habits: [],
     commitments: [],
@@ -42,6 +43,8 @@ export function blankState() {
     banished: 0,
     wins: 0,
     judged: {},
+    months: {}, // statement month "2027-01" → { card, online, delivery, dipped, newPL, at }
+    lastBackup: 0,
     first: 0,
     quests: {},
     seen: {}, // badge ids already celebrated
@@ -121,7 +124,10 @@ export function normalize(raw) {
     p.payday = Math.min(28, Math.max(1, Math.round(num(p.payday, 25)) || 1));
     p.cutoff = Math.min(27, Math.max(1, Math.round(num(p.cutoff, 24)) || 1));
     ["income", "autosave", "limit"].forEach(k => (p[k] = num(p[k])));
-    p.caps = Object.fromEntries(Object.entries(p.caps || {}).filter(([k]) => CATEGORIES.includes(k)).map(([k, v]) => [k, num(v)]));
+    // v3 keyed caps by spend type name; v4 by habit.
+    const OLD = { "Online shopping": "online", "Food delivery": "delivery" };
+    p.caps = Object.fromEntries(Object.entries(p.caps || {}).map(([k, v]) => [OLD[k] || k, num(v)]).filter(([k]) => k === "online" || k === "delivery"));
+    if (typeof S.profile.card !== "boolean") p.card = p.habits?.includes?.("card") || num(p.limit) > 0;
     p.goal = { name: str(p.goal?.name, "Savings goal", 40), target: num(p.goal?.target, 10000) || 10000 };
     p.habits = (Array.isArray(p.habits) ? p.habits : []).filter(h => h in HABITS);
     p.commitments = (Array.isArray(p.commitments) ? p.commitments : [])
@@ -136,12 +142,19 @@ export function normalize(raw) {
   S.log = arr(S.log).filter(e => e && Number.isFinite(e.t) && num(e.a) > 0)
     .map(e => ({ id: str(e.id, uid(), 20), a: num(e.a), c: CATEGORIES.includes(e.c) ? e.c : "Other", t: e.t, n: str(e.n, "", 60) }));
   S.wish = arr(S.wish).filter(w => w && typeof w.n === "string")
-    .map(w => ({ id: str(w.id, uid(), 20), n: str(w.n, "Item", 80), p: num(w.p), u: num(w.u), c: CATEGORIES.includes(w.c) ? w.c : "Online shopping" }));
+    .map(w => ({ id: str(w.id, uid(), 20), n: str(w.n, "Item", 80), p: num(w.p), u: num(w.u) }));
   S.banished = num(S.banished);
   S.wins = num(S.wins);
   S.first = num(S.first);
   S.created = num(S.created);
   S.judged = obj(S.judged);
+  S.lastBackup = num(S.lastBackup);
+  S.months = Object.fromEntries(Object.entries(obj(S.months)).filter(([k, v]) => /^\d{4}-\d{2}$/.test(k) && v && typeof v === "object").map(([k, v]) => {
+    const m = { at: num(v.at) };
+    for (const f of ["card", "online", "delivery"]) if (v[f] != null && Number.isFinite(Number(v[f]))) m[f] = num(v[f]);
+    for (const f of ["dipped", "newPL"]) if (typeof v[f] === "boolean") m[f] = v[f];
+    return [k, m];
+  }));
   S.seen = obj(S.seen);
   S.settings = { sound: true, ...obj(S.settings) };
   S.quests = Object.fromEntries(Object.values(obj(S.quests)).filter(q => q && typeof q.id === "string" && typeof q.text === "string")
@@ -172,7 +185,7 @@ export function migrateV2(v) {
   const p = {
     ...defaultProfile(),
     payday: 22, cutoff: 18, autosave: 1500,
-    limit: num(v.limit, 3000), caps: { "Online shopping": num(v.cap, 500) },
+    card: true, limit: num(v.limit, 3000), caps: { online: num(v.cap, 500) },
     goal: { name: "Emergency fund", target: 10000 },
     habits: ["card", "online", "paylater", "instalments"],
   };
@@ -201,7 +214,7 @@ export function migrateV2(v) {
     sav: num(v.sav),
     streak: num(v.streak), week: str(v.week, "", 12),
     log: arr(v.log).map(e => ({ ...e })),
-    wish: arr(v.wish).map(w => ({ ...w, c: "Online shopping" })),
+    wish: arr(v.wish).map(w => ({ ...w })),
     banished: num(v.banished), wins: num(v.wins), judged, first: num(v.first),
     quests,
     migratedFrom: 2,

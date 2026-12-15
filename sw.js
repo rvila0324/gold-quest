@@ -1,10 +1,10 @@
 // Offline-first service worker: the whole app is cached on install, so it runs with no network.
 // Bump VERSION whenever any app file changes, so phones pick up the new version.
-const VERSION = "gq-v3.1.0";
+const VERSION = "gq-v4.0.0";
 const FILES = [
   "./", "index.html", "css/app.css", "manifest.webmanifest",
-  "js/main.js", "js/state.js", "js/quests.js", "js/dates.js", "js/store.js", "js/art.js", "js/sound.js",
-  "fonts/pixelify.woff2", "fonts/atkinson-400.woff2", "fonts/atkinson-700.woff2",
+  "js/main.js", "js/backup.js", "js/state.js", "js/quests.js", "js/dates.js", "js/store.js", "js/art.js", "js/sound.js",
+  "fonts/nunito.woff2",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png",
 ];
 

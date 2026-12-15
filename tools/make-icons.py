@@ -1,32 +1,34 @@
-"""Draws the app icons from the hero sprite. Run: python3 tools/make-icons.py"""
-from PIL import Image
-HERO = ["....kkkk....", "...kyyyyk...", "..kyyyyyyk..", "..kssssssk..", "..kskssksk..", "...kssssk...",
-        "..kkttttkk..", ".kskttttksk.", ".ks.kyyk.ks.", "....kttk....", "...kbk.kbk..", "...kk...kk.."]
-SWORD = [(11, 3, "w"), (11, 4, "w"), (11, 5, "w"), (11, 6, "w"), (11, 7, "w"), (10, 8, "y"), (11, 8, "b"), (11, 9, "b")]
-P = {"k": "#14122c", "w": "#ffffff", "y": "#ffcb47", "s": "#ffd7b0", "t": "#4fd6c0", "b": "#8a5a2b"}
-BG, EDGE = "#1d1b3a", "#ffcb47"
+"""Draws the app icons: the coin hero on a sky-blue tile. Run: python3 tools/make-icons.py"""
+from PIL import Image, ImageDraw
 
-def icon(size, pad, border):
-    img = Image.new("RGB", (size, size), BG)
-    px = (size - 2 * pad) // 12
-    off = (size - px * 12) // 2
-    if border:
-        b = max(2, size // 40)
-        for i in range(b):
-            for x in range(size):
-                for y in (i, size - 1 - i):
-                    img.putpixel((x, y), Image.new("RGB", (1, 1), EDGE).getpixel((0, 0)))
-            for y in range(size):
-                for x in (i, size - 1 - i):
-                    img.putpixel((x, y), Image.new("RGB", (1, 1), EDGE).getpixel((0, 0)))
-    pixels = {(i, j): ch for j, row in enumerate(HERO) for i, ch in enumerate(row) if ch in P}
-    pixels.update({(i, j): ch for i, j, ch in SWORD})
-    for (i, j), ch in pixels.items():
-        img.paste(P[ch], (off + i * px, off + j * px, off + (i + 1) * px, off + (j + 1) * px))
-    return img
+INK, GOLD, RIM, BG, CHEEK = "#3B3A4A", "#FFC800", "#E0A800", "#1CB0F6", "#FF8FA3"
 
-icon(192, 18, True).save("icons/icon-192.png")
-icon(512, 48, True).save("icons/icon-512.png")
-icon(512, 110, False).save("icons/maskable-512.png")
-icon(180, 16, False).save("icons/apple-touch-icon.png")
+def hero(size, scale):
+    """Draw at 4x and shrink, for smooth edges. scale = hero size as a share of the icon."""
+    S = size * 4
+    img = Image.new("RGB", (S, S), BG)
+    d = ImageDraw.Draw(img)
+    u = S * scale / 10000  # one unit of the 100-unit hero drawing
+    ox = (S - 100 * u) / 2
+    oy = (S - 100 * u) / 2 + 3 * u
+    P = lambda x, y: (ox + x * u, oy + y * u)
+    def circle(cx, cy, r, fill, w=3):
+        d.ellipse([P(cx - r, cy - r), P(cx + r, cy + r)], fill=fill, outline=INK, width=max(1, int(w * u)))
+    for x in (38, 62):
+        d.ellipse([P(x - 8, 83), P(x + 8, 93)], fill=RIM, outline=INK, width=int(3 * u))
+    circle(50, 56, 30, GOLD)
+    d.ellipse([P(27, 33), P(73, 79)], outline=RIM, width=int(3 * u))
+    for x in (40, 60):
+        circle(x, 52, 7, "#ffffff", 2.5)
+        d.ellipse([P(x - 3.9, 53.05 - 3.9), P(x + 3.9, 53.05 + 3.9)], fill=INK)
+        d.ellipse([P(x + 1.5 - 1.4, 51 - 1.4), P(x + 1.5 + 1.4, 51 + 1.4)], fill="#ffffff")
+    for x in (31, 69):
+        d.ellipse([P(x - 5, 60), P(x + 5, 66)], fill=CHEEK)
+    d.arc([P(44, 58), P(56, 70)], 20, 160, fill=INK, width=int(3 * u))
+    return img.resize((size, size), Image.LANCZOS)
+
+hero(192, 78).save("icons/icon-192.png")
+hero(512, 78).save("icons/icon-512.png")
+hero(512, 58).save("icons/maskable-512.png")
+hero(180, 78).save("icons/apple-touch-icon.png")
 print("icons written")
