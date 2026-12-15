@@ -1,0 +1,13 @@
+{
+  "name": "gold-quest",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A pixel-art RPG that turns saving money into quests. Offline-first PWA, data stays on the device.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "e2e": "node tests/e2e.mjs",
+    "serve": "python3 -m http.server 8080"
+  },
+  "license": "MIT"
+}

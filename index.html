@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gold Quest</title>
+<meta name="description" content="A pixel-art RPG that turns saving money into quests. Log spends to fight the monthly dragon, seal impulse buys until payday and beat monsters made from your own money habits. Your data stays on your device.">
+<meta name="theme-color" content="#1d1b3a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <h1>Gold Quest</h1>
+  <button class="icon" id="mute" type="button" aria-pressed="false" aria-label="Sound on">🔊</button>
+</header>
+<div id="note" role="status" aria-live="polite">Loading your save…</div>
+
+<section class="box hero" id="hero" aria-label="Your hero"></section>
+
+<main>
+  <section id="tab-quests" class="tab" aria-labelledby="nav-quests"></section>
+  <section id="tab-raid" class="tab" aria-labelledby="nav-raid" hidden></section>
+  <section id="tab-chest" class="tab" aria-labelledby="nav-chest" hidden></section>
+  <section id="tab-me" class="tab" aria-labelledby="nav-me" hidden></section>
+</main>
+
+<nav class="tabs" aria-label="Sections">
+  <a href="#quests" id="nav-quests"><span aria-hidden="true">⚔️</span>Quests</a>
+  <a href="#raid" id="nav-raid"><span aria-hidden="true">🐉</span>Raid</a>
+  <a href="#chest" id="nav-chest"><span aria-hidden="true">💰</span>Chest</a>
+  <a href="#me" id="nav-me"><span aria-hidden="true">🛡️</span>Me</a>
+</nav>
+
+<div id="onboard" class="sheet" role="dialog" aria-modal="true" aria-labelledby="ob-title" hidden></div>
+<div id="pop" role="dialog" aria-modal="true" aria-labelledby="ptitle" hidden><div class="box"><h2 id="ptitle"></h2><p id="pbody"></p><button class="btn" id="pok" type="button">Onward!</button></div></div>
+
+<noscript><p class="box">Gold Quest needs JavaScript to run.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
