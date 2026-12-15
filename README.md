@@ -1,18 +1,39 @@
 # Gold Quest
 
-A pixel-art RPG that turns saving money into quests, with no daily spend log.
+![Gold Quest: a pixel-art RPG that turns saving money into quests](docs/banner.png)
 
-Setup takes three taps: what you're saving for, when you get paid, and which money monsters you fight (online shopping, PayLater, food delivery, the "card bill is next month's problem" feeling). Gold Quest builds quests from your answers. After that you only show up now and then:
+**A free pixel-art game that helps you spend less and save toward a goal.** Your money habits become monsters, and each month your card statement is a dragon to beat.
 
-- **Weekly camp (30 seconds):** update your savings balance and tick this week's two challenges.
-- **Monthly check-in (2 minutes):** when your card statement closes, enter a few totals (the statement, plus what you spent on the habits you picked). Then fight the dragon.
+### ▶ [Play now: rvila0324.github.io/gold-quest](https://rvila0324.github.io/gold-quest/)
 
-**Your data stays on your device.** There's no account, no server and no tracking. Progress is saved in the browser (IndexedDB). It moves to another device only through a backup code you copy yourself.
+No sign-up and no download. It works on any phone or computer, and offline once installed.
 
-## Play
+## What is it?
 
-- **On your phone:** open the site, then *Add to Home Screen* (iPhone: Share menu; Android: browser menu → Install app). It works offline after the first visit.
-- **On a computer:** open the site in any modern browser. Chrome and Edge offer an install button in the address bar.
+Budget apps ask you to log every coffee. Most people stop after a week. Gold Quest asks for much less:
+
+1. **Set up in three taps:** what you're saving for (a home, a trip, an emergency fund…), when you get paid, and which money monsters you fight: online shopping, PayLater, food delivery, or the "card bill is next month's problem" feeling.
+2. **Weekly camp (30 seconds):** update your savings balance and tick this week's two challenges, like *"No online orders this week"*.
+3. **Monthly check-in (2 minutes):** when your card statement closes, enter a few totals and fight the dragon. Stay within your limit to win.
+
+Quests change based on how you did. Went over your shopping cap? You get a comeback quest. Doing well? It offers a lower cap, or a small raise to your monthly savings. Your hero levels up and unlocks gear along the way.
+
+**Your data stays on your device.** There's no account, no server, no ads and no tracking. Progress is saved in your browser. It moves to another device only through a backup code you copy yourself.
+
+## Screenshots
+
+| Today | Quest board | Monthly check-in | Dragon battle | Treasure chest |
+|:-:|:-:|:-:|:-:|:-:|
+| ![Today screen](docs/screenshots/today.png) | ![Quest board](docs/screenshots/quests.png) | ![Monthly check-in](docs/screenshots/checkin.png) | ![Dragon battle](docs/screenshots/battle.png) | ![Treasure chest](docs/screenshots/chest.png) |
+| What to do now | Quests grouped by monster | A few totals a month | Within your limit? You win | Savings goal and wishlist |
+
+## Install it like an app
+
+- **iPhone:** open the link in Safari → Share → *Add to Home Screen*.
+- **Android:** open the link in Chrome → menu → *Install app*.
+- **Computer:** open the link in any modern browser. Chrome and Edge offer an install button in the address bar.
+
+It works offline after the first visit.
 
 ## How it works
 
@@ -54,6 +75,7 @@ npm run serve        # http://localhost:8080
 npm test             # logic tests (Node 20+)
 npm run e2e          # browser test (needs Playwright + Chromium)
 python3 tools/make-icons.py   # redraw the app icons
+node tools/screenshots.mjs    # retake README screenshots (demo data)
 ```
 
 When you change any app file, bump `VERSION` in `sw.js` so installed copies update.
