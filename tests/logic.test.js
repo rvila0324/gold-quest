@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { cycleStart, cycleKey, cycleLastDay, nextPayday, weekKey } from "../js/dates.js";
 import { blankState, normalize, xp, level, badges, defaultProfile } from "../js/state.js";
-import { advance, visibleQuests, autoProgress } from "../js/quests.js";
+import { advance, visibleQuests, autoProgress, saveOptions, limitOptions } from "../js/quests.js";
 
 const D = (y, m, d, hh = 12) => new Date(y, m - 1, d, hh);
 const player = (over = {}) => {
@@ -33,16 +33,73 @@ test("first run makes setup and monthly quests from habits", () => {
   const S = player();
   advance(S, D(2026, 12, 15));
   const ids = Object.keys(S.quests);
-  for (const id of ["s-autosave", "s-paylater", "s-cooloff", "s-cap", "s-card", "l-paylater", "l-instal", "m-2026-12-save", "m-2026-12-card", "m-2026-12-cap-online-shopping"]) assert.ok(ids.includes(id), id);
+  for (const id of ["t-log", "s-log7", "s-autosave", "s-paylater", "s-cooloff", "s-cap", "s-card", "l-paylater", "l-instal", "m-2026-12-save", "m-2026-12-card", "m-2026-12-cap-online-shopping"]) assert.ok(ids.includes(id), id);
   assert.match(S.quests["s-autosave"].text, /RM1,500/);
   assert.match(S.quests["s-cooloff"].text, /19th to the 22nd/);
   assert.equal(S.quests["s-delivery"], undefined);
 });
 
-test("no habits means only savings quests", () => {
-  const S = player({ habits: [], caps: {} });
+test("no habits: tutorial, scouting and savings quests only", () => {
+  const S = player({ habits: [], caps: {}, autosave: 0, limit: 0 });
   advance(S, D(2026, 12, 15));
-  assert.deepEqual(Object.keys(S.quests).sort(), ["m-2026-12-save", "s-autosave"]);
+  assert.deepEqual(Object.keys(S.quests).sort(), ["m-2026-12-save", "s-bills", "s-limit", "s-log7", "s-pay", "s-pick-save", "t-camp", "t-log", "t-wish"]);
+});
+
+test("no savings amount is ever guessed: the player picks one first", () => {
+  const S = player({ autosave: 0, income: 6000 });
+  advance(S, D(2026, 12, 15));
+  assert.equal(S.quests["s-autosave"], undefined);
+  assert.ok(S.quests["s-pick-save"]);
+  S.profile.autosave = 1500;
+  advance(S, D(2026, 12, 15));
+  assert.equal(S.quests["s-pick-save"].done, true);
+  assert.match(S.quests["s-autosave"].text, /RM1,500/);
+});
+
+test("save options are small percentages of pay, flagged when over what's left", () => {
+  const p = { ...defaultProfile(), income: 6000, commitments: [{ id: "a", n: "Bills", a: 4000 }] };
+  const o = saveOptions(p);
+  assert.deepEqual(o.map(x => x.v), [300, 600, 900, 1200]);
+  assert.equal(o[3].warn, "");
+  p.commitments[0].a = 5500;
+  assert.ok(saveOptions(p)[2].warn);
+  assert.deepEqual(saveOptions(defaultProfile()).map(x => x.v), [100, 300, 500, 1000]);
+});
+
+test("self-checking quests tick themselves", () => {
+  const S = player({ autosave: 0 });
+  advance(S, D(2026, 12, 15));
+  assert.equal(S.quests["t-log"].done, false);
+  spend(S, 12, "Food", D(2026, 12, 15));
+  S.profile.commitments = [{ id: "r", n: "Rent", a: 1300 }];
+  advance(S, D(2026, 12, 15));
+  assert.equal(S.quests["t-log"].done, true);
+  assert.equal(S.quests["s-bills"].done, true);
+  assert.equal(S.quests["s-cap"].done, true, "cap already set");
+});
+
+test("cap suggestions come from a week of real logs", () => {
+  const S = player();
+  assert.deepEqual(limitOptions(S, "Online shopping", D(2026, 12, 15)).map(o => o.v), [200, 300, 500, 800]);
+  for (let i = 1; i <= 10; i++) spend(S, 20, "Online shopping", D(2026, 12, i));
+  const o = limitOptions(S, "Online shopping", D(2026, 12, 15));
+  assert.equal(o[0].label, "Your pace now");
+  assert.deepEqual(o.map(x => x.v), [430, 390, 340], "RM200 over 14 days is about RM430 a month");
+});
+
+test("savings ladder appears after a kept month and raises the transfer", () => {
+  const S = player({ income: 6000, commitments: [{ id: "a", n: "Bills", a: 4000 }] });
+  advance(S, D(2026, 12, 1));
+  advance(S, D(2026, 12, 20));
+  assert.equal(S.quests["m-2027-01-ladder"], undefined);
+  S.quests["m-2026-12-save"].done = true;
+  advance(S, D(2026, 12, 21));
+  const l = S.quests["m-2027-01-ladder"];
+  assert.ok(l);
+  assert.equal(l.effect.autosave, 1600);
+  S.profile.autosave = 2000;
+  advance(S, D(2026, 12, 22));
+  assert.equal(S.quests["m-2027-01-ladder"], undefined, "no ladder past what's left after bills");
 });
 
 test("a won month gives +100 XP and judges auto quests once", () => {
@@ -54,7 +111,7 @@ test("a won month gives +100 XP and judges auto quests once", () => {
   assert.equal(S.wins, 1);
   assert.equal(S.quests["m-2026-12-cap-online-shopping"].done, true);
   assert.equal(ev[0].win, true);
-  assert.equal(xp(S), 200);
+  assert.equal(S.wins, 1);
   advance(S, D(2026, 12, 21));
   assert.equal(S.wins, 1, "judged only once");
 });

@@ -33,6 +33,10 @@ export const ART = {
     "............", "..k......k..", "...k....k...", ".kkkk..kkkk.", "kppppkkppppk", "kpyppkkppypk",
     "kppppkkppppk", ".kpppkkpppk.", "..kkkkkkkk..", "...kpkkpk...", "....k..k....", "............",
   ],
+  dummy: [
+    "....kkkk....", "...kyyyyk...", "...kykkyk...", "...kyyyyk...", "....kbbk....", "kkkkkbbkkkkk",
+    "kbbbbrrbbbbk", "kkkkkbbkkkkk", "....kbbk....", "....kbbk....", "...kbbbbk...", "..kkkkkkkk..",
+  ],
   dragon: [
     "..y......y..", "..ky....yk..", "..kkkkkkkk..", ".krrrrrrrrk.", "krrykrrykrrk", "krrkkrrkkrrk",
     ".krrrrrrrrk.", "R.krwrrwrk.R", "RRkkyyyykkRR", "R.kryyyyrk.R", "..krk..krk..", "..kk....kk..",

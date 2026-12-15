@@ -2,7 +2,7 @@
 
 A pixel-art RPG that turns saving money into quests.
 
-Tell it when you get paid, when your card statement closes, what you're saving for and what trips you up (online shopping, PayLater, food delivery, the "card bill is next month's problem" feeling). It builds monsters and quests from your answers. Log each spend to fight the monthly dragon, seal impulse buys until payday, and level up your hero as your habits change.
+Setup takes three taps: what you're saving for, when you get paid, and which money monsters you fight (online shopping, PayLater, food delivery, the "card bill is next month's problem" feeling). It builds quests from your answers. The rest (pay, bills, limits) is learned as you play: scouting quests ask for it when it's useful, and suggest amounts from your own spending. Log each spend to fight the monthly dragon, seal impulse buys until payday, and level up your hero as your habits change.
 
 **Your data stays on your device.** No account, no server, no tracking. Progress is saved in the browser (IndexedDB) and moves between devices only when you export and import it.
 
@@ -15,6 +15,7 @@ Tell it when you get paid, when your card statement closes, what you're saving f
 
 | | |
 |---|---|
+| **Today** | Home screen: what matters now (payday, cut-off, unsealed wishes, Sunday camp), your next 3 quests, and a quick spend log. |
 | **Hero** | Earns XP and levels (Rookie → Mythic Saver) and gets gear as it grows: sword, shield, helmet, cape, crown, gold armour. |
 | **Quest board** | Monsters made from your habits. Tick a quest to attack. |
 | **Monthly raid** | The dragon attacks on your statement cut-off day. Your HP is your monthly spend limit, and every logged spend is a hit. Survive the month for +100 XP. |
@@ -27,6 +28,9 @@ Tell it when you get paid, when your card statement closes, what you're saving f
 
 Quests are generated on the device by simple rules (`js/quests.js`). No AI and no network.
 
+- **Tutorial and scouting quests** teach the game and fill in your profile. They tick themselves when done, for example logging spends on 7 different days.
+- **No guessed numbers.** Savings amounts, limits and caps are chosen from suggestions: a small % of pay for savings, and your own 30-day spending pace for caps once you've logged a week.
+- **Savings ladder:** keep your savings untouched for a month and a quest offers a small raise (+RM50 or +RM100), never past what's left after bills.
 - **Start quests** come from the habits you pick, such as "Turn off PayLater" or "No online orders between cut-off and payday".
 - **Monthly quests** arrive every statement month: savings untouched, card bill lower than last month, and each cap you set.
 - **Automatic quests** (dashed boxes) are judged from your battle log when the month closes, so you can't fudge them.

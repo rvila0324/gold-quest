@@ -23,13 +23,15 @@
 <section class="box hero" id="hero" aria-label="Your hero"></section>
 
 <main>
-  <section id="tab-quests" class="tab" aria-labelledby="nav-quests"></section>
+  <section id="tab-today" class="tab" aria-labelledby="nav-today"></section>
+  <section id="tab-quests" class="tab" aria-labelledby="nav-quests" hidden></section>
   <section id="tab-raid" class="tab" aria-labelledby="nav-raid" hidden></section>
   <section id="tab-chest" class="tab" aria-labelledby="nav-chest" hidden></section>
   <section id="tab-me" class="tab" aria-labelledby="nav-me" hidden></section>
 </main>
 
 <nav class="tabs" aria-label="Sections">
+  <a href="#today" id="nav-today"><span aria-hidden="true">🏕️</span>Today</a>
   <a href="#quests" id="nav-quests"><span aria-hidden="true">⚔️</span>Quests</a>
   <a href="#raid" id="nav-raid"><span aria-hidden="true">🐉</span>Raid</a>
   <a href="#chest" id="nav-chest"><span aria-hidden="true">💰</span>Chest</a>
@@ -37,6 +39,7 @@
 </nav>
 
 <div id="onboard" class="sheet" role="dialog" aria-modal="true" aria-labelledby="ob-title" hidden></div>
+<div id="pick" role="dialog" aria-modal="true" aria-labelledby="pick-title" hidden></div>
 <div id="pop" role="dialog" aria-modal="true" aria-labelledby="ptitle" hidden><div class="box"><h2 id="ptitle"></h2><p id="pbody"></p><button class="btn" id="pok" type="button">Onward!</button></div></div>
 
 <noscript><p class="box">Gold Quest needs JavaScript to run.</p></noscript>

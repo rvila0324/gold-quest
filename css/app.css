@@ -114,3 +114,26 @@ summary{cursor:pointer}
 .privacy{border-left:4px solid var(--teal);padding:6px 10px;background:var(--row);font-size:14px;margin-top:10px}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* v3.1: onboarding steps, Today, picker */
+.dots{display:flex;gap:8px}
+.dots i{width:28px;height:8px;background:var(--row);border:2px solid var(--edge)}
+.dots i.on{background:var(--gold);border-color:var(--gold)}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;background:var(--row);border:3px solid var(--edge);padding:12px 8px;cursor:pointer;font-size:15px;min-height:96px;justify-content:center}
+.card[aria-checked=true]{border-color:var(--gold);background:#3a3470;box-shadow:0 0 0 2px var(--gold) inset}
+.card canvas{width:48px;height:48px;image-rendering:pixelated}
+.big-emoji{font-size:30px}
+.alert{align-items:flex-start!important}
+.alert .ic{flex:none!important;font-size:22px}
+#pick{position:fixed;inset:0;background:#0d0c20e6;display:grid;place-items:center;padding:16px;z-index:8;overflow:auto}
+#pick .box{max-width:440px;width:100%}
+.picks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.chip.pick{display:flex;flex-direction:column;gap:2px;text-align:left;padding:10px}
+.chip.pick strong{font:700 20px var(--head);color:var(--gold)}
+.chip.pick small{color:var(--mute);font-size:12px}
+.chip.pick small.warn{color:var(--coral)}
+#pick form input{flex:1;min-width:0}
+.q .mini{align-self:center}
+.tag.Tutorial{background:#ff9a3c}.tag.Scout{background:#8f7bf0}.tag.Ladder{background:#6fcf5f}
+.tabs a{max-width:112px;font-size:13px}

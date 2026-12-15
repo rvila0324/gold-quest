@@ -1,7 +1,8 @@
 // Quest generator and month judging. Rules only: runs on the device, nothing leaves it.
-import { cycleStart, cycleEnd, cycleKey, cycleLabel, prevCycle, nextCycle, inCycle, ord } from "./dates.js";
+import { cycleStart, cycleEnd, cycleKey, cycleLabel, prevCycle, nextCycle, inCycle, ord, DAY_MS as DAY } from "./dates.js";
 
 export const BOSSES = {
+  dummy: { n: "Training Dummy", d: "Hit it to learn the ropes", art: "dummy" },
   mimic: { n: "Leaky Chest Mimic", d: "Eats your savings", art: "mimic" },
   goblin: { n: "Cart Goblin", d: "Whispers “add to cart”", art: "goblin" },
   slime: { n: "PayLater Slime", d: "Grows when you pay later", art: "slime" },
@@ -27,23 +28,88 @@ export function byCategory(S, st) {
 }
 const loggedIn = (S, st) => S.log.some(e => inCycle(e.t, st));
 
-/** Suggested monthly auto-transfer: half of what is left after commitments, rounded to 100. */
-export function suggestAutosave(p) {
-  const left = (p.income || 0) - p.commitments.reduce((a, c) => a + c.a, 0);
-  return left > 0 ? round(left * 0.5, 100) : 0;
+const bills = p => p.commitments.reduce((a, c) => a + c.a, 0);
+/** What is left each month after fixed bills, or null when pay or bills are unknown. */
+export function leftover(p) {
+  return p.income && p.commitments.length ? p.income - bills(p) : null;
 }
+
+/** Choices for the payday auto-transfer. Never a single guess: the player picks. */
+export function saveOptions(p) {
+  const left = leftover(p);
+  const opts = p.income
+    ? [5, 10, 15, 20].map(pc => ({ v: round(p.income * pc / 100, 50), label: `${pc}% of pay` }))
+    : [100, 300, 500, 1000].map(v => ({ v, label: "" }));
+  return opts.map(o => ({ ...o, warn: left != null && o.v > left ? "more than what's left after bills" : "" }));
+}
+
+const dayKey = t => new Date(t).toDateString();
+/** Spending in the last `days` days, scaled to a month, once there is at least a week of logs. */
+export function monthlyPace(S, cat, now = new Date(), days = 30) {
+  const from = now.getTime() - days * DAY;
+  const rows = S.log.filter(e => e.t >= from && e.t <= now.getTime());
+  const logged = new Set(rows.map(e => dayKey(e.t))).size;
+  if (logged < 7) return null;
+  const first = Math.min(...rows.map(e => e.t));
+  const span = Math.max(7, Math.ceil((now.getTime() - first) / DAY));
+  const total = rows.filter(e => !cat || e.c === cat).reduce((a, e) => a + e.a, 0);
+  return total * 30 / Math.min(days, span);
+}
+
+/** Choices for a cap (cat) or the monthly limit (no cat), from the player's own logs when there are enough. */
+export function limitOptions(S, cat, now = new Date()) {
+  const pace = monthlyPace(S, cat, now);
+  if (pace != null && pace > 0) {
+    return [[1, "Your pace now"], [0.9, "10% less"], [0.8, "20% less"]].map(([f, label]) => ({ v: round(pace * f, 10), label }));
+  }
+  const p = S.profile, out = [];
+  if (!cat && p.income) {
+    const free = p.income - bills(p) - (p.autosave || 0);
+    if (free > 0 && p.commitments.length) out.push({ v: round(free, 50), label: "Left after bills and savings" });
+    [0.2, 0.3].forEach(f => out.push({ v: round(p.income * f, 50), label: `${f * 100}% of pay` }));
+  }
+  if (!out.length) (cat ? [200, 300, 500, 800] : [1000, 2000, 3000, 4000]).forEach(v => out.push({ v, label: "" }));
+  return out;
+}
+
+export const loggedDays = S => new Set(S.log.map(e => dayKey(e.t))).size;
+
+/** Quests that tick themselves once something is true. Checked on every change. */
+const CHECKS = {
+  log: S => S.log.length > 0,
+  wish: S => S.wish.length > 0 || S.banished > 0,
+  camp: S => !!S.week,
+  pay: S => S.profile.income > 0,
+  bills: S => S.profile.commitments.length > 0,
+  log7: S => loggedDays(S) >= 7,
+  autosave: S => S.profile.autosave > 0,
+  limit: S => S.profile.limit > 0,
+  "cap:Online shopping": S => S.profile.caps["Online shopping"] > 0,
+  "cap:Food delivery": S => S.profile.caps["Food delivery"] > 0,
+};
 
 function setupQuests(p) {
   const h = new Set(p.habits), cur = p.currency, q = [];
-  const save = p.autosave || suggestAutosave(p);
-  q.push({ id: "s-autosave", boss: "mimic", stage: "Start", xp: 50,
-    text: save ? `Set an auto-transfer of ${money(cur, save)} to savings on payday (the ${ord(p.payday)})` : `Set an auto-transfer to savings on payday (the ${ord(p.payday)})` });
+  const T = { boss: "dummy", stage: "Tutorial" }, U = { boss: "dummy", stage: "Scout" };
+  q.push({ ...T, id: "t-log", xp: 20, check: "log", go: "raid", text: "Log your first spend: anything you paid for today" });
+  q.push({ ...T, id: "t-wish", xp: 20, check: "wish", go: "chest", text: "Seal something you want in the Cursed wishlist" });
+  q.push({ ...T, id: "t-camp", xp: 20, check: "camp", go: "chest", text: "Do your first camp check-in in the Chest tab" });
+  q.push({ ...U, id: "s-pay", xp: 20, check: "pay", go: "me:income", text: "Scout the land: add your take-home pay" });
+  q.push({ ...U, id: "s-bills", xp: 30, check: "bills", go: "me:bills", text: "Scout the land: list your fixed monthly bills" });
+  q.push({ ...U, id: "s-log7", xp: 50, check: "log7", go: "raid", text: "Count your gold: log spends on 7 different days" });
+  q.push({ ...U, id: "s-limit", xp: 30, check: "limit", pick: "limit", text: "Choose your monthly spend limit, to face the dragon" });
+  q.push({ id: "s-pick-save", boss: "mimic", stage: "Start", xp: 20, check: "autosave", pick: "autosave", text: "Choose how much to save each payday" });
+  if (p.autosave) q.push({ id: "s-autosave", boss: "mimic", stage: "Start", xp: 50,
+    text: `Set an auto-transfer of ${money(cur, p.autosave)} to savings on payday (the ${ord(p.payday)})` });
   if (h.has("paylater")) q.push({ id: "s-paylater", boss: "slime", stage: "Start", xp: 50, text: "Turn off PayLater and remove saved cards from shopping apps" });
   if (h.has("online")) {
     q.push({ id: "s-cooloff", boss: "goblin", stage: "Start", xp: 50, text: `No online orders from the ${ord(p.cutoff + 1)} to the ${ord(p.payday)} (after cut-off, before payday)` });
-    q.push({ id: "s-cap", boss: "goblin", stage: "Start", xp: 30, text: "Add up 3 months of online shopping and set a monthly cap" });
+    q.push({ id: "s-cap", boss: "goblin", stage: "Start", xp: 30, check: "cap:Online shopping", pick: "cap:Online shopping", text: "Set your monthly online shopping cap" });
   }
-  if (h.has("delivery")) q.push({ id: "s-delivery", boss: "imp", stage: "Start", xp: 30, text: "Move food delivery apps off your home screen" });
+  if (h.has("delivery")) {
+    q.push({ id: "s-delivery", boss: "imp", stage: "Start", xp: 30, text: "Move food delivery apps off your home screen" });
+    q.push({ id: "s-dcap", boss: "imp", stage: "Start", xp: 30, check: "cap:Food delivery", pick: "cap:Food delivery", text: "Set your monthly food delivery cap" });
+  }
   if (h.has("card")) q.push({ id: "s-card", boss: "wraith", stage: "Start", xp: 30, text: "Write down this month's card statement total, so you can beat it" });
   if (h.has("paylater") || h.has("instalments")) q.push({ id: "l-paylater", boss: "slime", stage: "Long run", xp: 200, text: "No new PayLater or instalments for 3 months" });
   if (h.has("instalments")) q.push({ id: "l-instal", boss: "mimic", stage: "Long run", xp: 150, text: "When an instalment ends, move that money into your auto-transfer" });
@@ -60,6 +126,12 @@ export function cycleQuests(S, st) {
   const base = { cycle: k, stage: "Monthly" };
 
   q.push({ ...base, id: `m-${k}-save`, boss: "mimic", xp: 100, text: `${label}: savings untouched` });
+  // Savings ladder: kept the transfer last month? Offer a small step up, never past what's left.
+  if (p.autosave && S.quests[`m-${pk}-save`]?.done) {
+    const next = p.autosave + (p.autosave < 1000 ? 50 : 100), left = leftover(p);
+    if (left == null || next <= left) q.push({ ...base, stage: "Ladder", id: `m-${k}-ladder`, boss: "mimic", xp: 40, effect: { autosave: next },
+      text: `Savings ladder: you kept your savings last month. Raise your auto-transfer from ${money(cur, p.autosave)} to ${money(cur, next)}` });
+  }
   if (h.has("card")) q.push({ ...base, id: `m-${k}-card`, boss: "wraith", xp: 100, text: `${label}: card statement lower than last month` });
 
   for (const [cat, cap] of Object.entries(p.caps)) {
@@ -134,6 +206,9 @@ export function advance(S, now = new Date()) {
   // A habit was turned off: drop its unfinished setup quests (finished ones keep their XP).
   Object.values(S.quests).forEach(q => { if (!q.cycle && !q.done && !ids.has(q.id)) delete S.quests[q.id]; });
   setup.forEach(t => upsert(S, t));
+  for (const q of Object.values(S.quests)) {
+    if (q.check && !q.done && CHECKS[q.check]?.(S)) { q.done = true; q.doneAt = Date.now(); }
+  }
   const k = cycleKey(cur);
   const fresh = !Object.values(S.quests).some(q => q.cycle === k);
   const month = cycleQuests(S, cur), mids = new Set(month.map(t => t.id));
